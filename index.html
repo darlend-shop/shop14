@@ -1,0 +1,217 @@
+import asyncio
+import logging
+from aiogram import Bot, Dispatcher, F, types
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+
+BOT_TOKEN = "8563888273:AAE7M38Cio_0BDC7UsKspVaKYfKI5D40bms"
+ADMIN_ID = 6553944522
+CARD_NUMBER = "2204321148318157"
+
+logging.basicConfig(level=logging.INFO)
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
+
+class ShopStates(StatesGroup):
+    entering_pubg_uid = State()
+    entering_bs_email = State()
+    writing_to_support = State()
+    admin_replying = State()
+
+def main_menu():
+    kb = [
+        [types.KeyboardButton(text="📱 PUBG Mobile"), types.KeyboardButton(text="⭐ Brawl Stars")],
+        [types.KeyboardButton(text="💬 Чат с поддержкой"), types.KeyboardButton(text="ℹ️ О магазине")]
+    ]
+    return types.ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
+
+def pubg_menu():
+    kb = [
+        [types.KeyboardButton(text="60 UC — 79 руб"), types.KeyboardButton(text="325 UC — 369 руб")],
+        [types.KeyboardButton(text="660 UC — 789 руб"), types.KeyboardButton(text="1800 UC — 1949 руб")],
+        [types.KeyboardButton(text="3850 UC — 3879 руб"), types.KeyboardButton(text="8100 UC — 7749 руб")],
+        [types.KeyboardButton(text="🔙 Главное меню")]
+    ]
+    return types.ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
+
+def bs_menu():
+    kb = [
+        [types.KeyboardButton(text="Brawl Pass — 819 руб"), types.KeyboardButton(text="Brawl Pass Plus — 1169 руб")],
+        [types.KeyboardButton(text="30 гемов — 194 руб"), types.KeyboardButton(text="360 гемов — 1789 руб")],
+        [types.KeyboardButton(text="🔙 Главное меню")]
+    ]
+    return types.ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
+
+@dp.message(Command("start"))
+@dp.message(F.text == "🔙 Главное меню")
+async def cmd_start(message: types.Message, state: FSMContext):
+    await state.clear()
+    await message.answer(
+        "⚡ Добро пожаловать в **DARLEND**!\nРаботаем для вас с 2020 года.\n\nВыбери игру или услугу на клавиатуре:",
+        parse_mode="Markdown",
+        reply_markup=main_menu()
+    )
+
+@dp.message(F.text == "ℹ️ О магазине")
+async def cmd_info(message: types.Message):
+    await message.answer(
+        "🏪 **Магазин цифровых товаров DARLEND**\n"
+        "• Гарантия безопасного пополнения с 2020 года.\n"
+        "• Официальная техподдержка прямо здесь в боте.\n"
+        "• Доставка игровой валюты напрямую на ваш аккаунт."
+    )
+
+@dp.message(F.text == "📱 PUBG Mobile")
+async def show_pubg(message: types.Message):
+    await message.answer("Выберите нужное количество UC:", reply_markup=pubg_menu())
+
+@dp.message(F.text == "⭐ Brawl Stars")
+async def show_bs(message: types.Message):
+    await message.answer("Выберите интересующий товар Brawl Stars:", reply_markup=bs_menu())
+
+@dp.message(lambda msg: "руб" in msg.text)
+async def handle_product_selection(message: types.Message, state: FSMContext):
+    product = message.text
+    await state.update_data(current_product=product)
+    
+    if "UC" in product:
+        await message.answer("👉 Введите ваш игровой **UID PUBG Mobile**:", parse_mode="Markdown")
+        await state.set_state(ShopStates.entering_pubg_uid)
+    else:
+        await message.answer("👉 Введите ваш **Email от Supercell ID**:", parse_mode="Markdown")
+        await state.set_state(ShopStates.entering_bs_email)
+
+@dp.message(ShopStates.entering_pubg_uid)
+async def process_pubg_uid(message: types.Message, state: FSMContext):
+    uid = message.text.strip()
+    data = await state.get_data()
+    product = data['current_product']
+    
+    pay_msg = (
+        f"💳 **Оплата заказа:** {product}\n"
+        f"🔑 Данные аккаунта (UID): `{uid}`\n\n"
+        f"Для завершения переведите сумму товара на карту Ozon Банка:\n"
+        f"`{CARD_NUMBER}` *(нажмите на номер, чтобы скопировать)*\n\n"
+        f"После перевода обязательно нажмите кнопку ниже."
+    )
+    
+    kb = [[types.InlineKeyboardButton(text="✅ Я оплатил(-а)", callback_data=f"pay_pubg_{uid}")]]
+    await message.answer(pay_msg, parse_mode="Markdown", reply_markup=types.InlineKeyboardMarkup(inline_keyboard=kb))
+    await state.clear()
+
+@dp.message(ShopStates.entering_bs_email)
+async def process_bs_email(message: types.Message, state: FSMContext):
+    email = message.text.strip()
+    data = await state.get_data()
+    product = data['current_product']
+    
+    pay_msg = (
+        f"💳 **Оплата заказа:** {product}\n"
+        f"📧 Электронная почта: `{email}`\n\n"
+        f"Для завершения переведите сумму товара на карту Ozon Банка:\n"
+        f"`{CARD_NUMBER}` *(нажмите на номер, чтобы скопировать)*\n\n"
+        f"⚠️ **Код с почты сейчас вводить не нужно!** Нажмите кнопку «Я оплатил», и администратор сам свяжется с вами внутри этого чата для получения кода, когда начнет вход."
+    )
+    
+    kb = [[types.InlineKeyboardButton(text="✅ Я оплатил(-а)", callback_data=f"pay_bs_{email}")]]
+    await message.answer(pay_msg, parse_mode="Markdown", reply_markup=types.InlineKeyboardMarkup(inline_keyboard=kb))
+    await state.clear()
+
+@dp.callback_query(F.data.startswith("pay_"))
+async def handle_payment_notification(callback: types.CallbackQuery):
+    user = callback.from_user
+    username = f"@{user.username}" if user.username else f"ID: {user.id}"
+    payload = callback.data.split("_")
+    game_type = payload[1]
+    user_data = payload[2]
+    
+    await callback.message.answer(
+        "⏳ **Заявка отправлена администратору!**\nПроверяем зачисление средств. Ожидайте уведомления прямо здесь в боте.",
+        parse_mode="Markdown"
+    )
+    await callback.answer()
+    
+    admin_msg = (
+        f"🚨 **НОВЫЙ ЗАКАЗ В DARLEND!**\n\n"
+        f"👤 Покупатель: {username}\n"
+        f"🎮 Игра: {game_type.upper()}\n"
+        f"🔑 Данные/Email: `{user_data}`\n\n"
+        f"Нажмите кнопку «Открыть чат», чтобы написать клиенту или запросить код."
+    )
+    
+    kb = [
+        [types.InlineKeyboardButton(text="🟢 Выполнено", callback_data=f"complete_{user.id}_{game_type}")],
+        [types.InlineKeyboardButton(text="💬 Открыть чат с клиентом", callback_data=f"chat_{user.id}")]
+    ]
+    await bot.send_message(chat_id=ADMIN_ID, text=admin_msg, parse_mode="Markdown", reply_markup=types.InlineKeyboardMarkup(inline_keyboard=kb))
+
+@dp.callback_query(F.data.startswith("complete_"))
+async def order_complete_handler(callback: types.CallbackQuery):
+    _, client_id, game_type = callback.data.split("_")
+    await callback.message.edit_text(callback.message.text + "\n\n✅ **СТАТУС: ВЫПОЛНЕН**", parse_mode="Markdown")
+    
+    if game_type == "pubg":
+        client_text = "✅ **Ваш заказ успешно выполнен!**\n\n⚠️ Пожалуйста, **не заходите в PUBG Mobile в течение 10 минут**, чтобы баланс зачислился корректно."
+    else:
+        client_text = "✅ **Ваш заказ успешно выполнен!**\n\n⚠️ Пожалуйста, **не заходите на аккаунт Brawl Stars в течение 30 минут**."
+        
+    try:
+        await bot.send_message(chat_id=int(client_id), text=client_text, parse_mode="Markdown")
+    except:
+        pass
+    await callback.answer("Заказ выполнен")
+
+@dp.message(F.text == "💬 Чат с поддержкой")
+async def support_welcome(message: types.Message, state: FSMContext):
+    await message.answer(
+        "👋 Вы перешли в чат с администратором магазина DARLEND.\n"
+        "Напишите ваш вопрос или отправьте код Supercell ID прямо следующим сообщением:",
+        reply_markup=types.ReplyKeyboardMarkup(keyboard=[[types.KeyboardButton(text="🔙 Главное меню")]], resize_keyboard=True)
+    )
+    await state.set_state(ShopStates.writing_to_support)
+
+@dp.message(ShopStates.writing_to_support)
+async def forward_to_admin(message: types.Message, state: FSMContext):
+    if message.text == "🔙 Главное меню":
+        await cmd_start(message, state)
+        return
+    user = message.from_user
+    username = f"@{user.username}" if user.username else f"ID: {user.id}"
+    
+    kb = [[types.InlineKeyboardButton(text="✍️ Ответить клиенту", callback_data=f"reply_{user.id}")]]
+    await bot.send_message(
+        chat_id=ADMIN_ID,
+        text=f"✉️ **Новое сообщение в поддержку от {username}:**\n\n{message.text}",
+        parse_mode="Markdown",
+        reply_markup=types.InlineKeyboardMarkup(inline_keyboard=kb)
+    )
+    await message.answer("🚀 Сообщение отправлено администратору. Ожидайте ответ прямо здесь!")
+
+@dp.callback_query(F.data.startswith("reply_"))
+@dp.callback_query(F.data.startswith("chat_"))
+async def admin_reply_init(callback: types.CallbackQuery, state: FSMContext):
+    client_id = callback.data.split("_")[1]
+    await state.update_data(reply_to_user_id=client_id)
+    await bot.send_message(chat_id=ADMIN_ID, text="📝 Введите текст ответа для отправки клиенту:")
+    await state.set_state(ShopStates.admin_replying)
+    await callback.answer()
+
+@dp.message(ShopStates.admin_replying)
+async def admin_send_reply(message: types.Message, state: FSMContext):
+    if message.from_user.id != ADMIN_ID: return
+    data = await state.get_data()
+    client_id = data.get("reply_to_user_id")
+    try:
+        await bot.send_message(chat_id=int(client_id), text=f"✉️ **Ответ от администратора DARLEND:**\n\n{message.text}", parse_mode="Markdown")
+        await message.answer("✅ Ответ успешно доставлен!")
+    except:
+        await message.answer("❌ Не удалось доставить ответ.")
+    finally:
+        await state.clear()
+
+async def main():
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
